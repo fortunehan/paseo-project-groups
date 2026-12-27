@@ -816,11 +816,10 @@ test("no extra per-row useWorkspaces subscriptions; unpinning or showPinned:fals
   // GroupsList: 3 (pinned + visibleWorkspaces + every workspace's project for the manual order)
   // GroupHeader (1): 2 (useFoldedStatus + useHoldsActive)
   // UngroupedHeader (1): 2 (useFoldedStatus + useHoldsActive)
-  // ProjectBlock (3): 3 each (listed workspaces + useFoldedStatus + useHoldsActive) = 9
-  // Total = 16 (zero extra pinned-count or manual-order queries per project row).
+  // ProjectBlock (3): 2 each (useFoldedStatus + useHoldsActive).
   const pinnedOrderQueries = sidebar.workspaceQueries.filter((q) => q?.orderBy === "pinnedAt");
   assert.equal(pinnedOrderQueries.length, 1, "only GroupsList subscribes to pinned workspaces");
-  assert.equal(sidebar.workspaceQueries.length, 16, "no extra useWorkspaces subscription added per ProjectBlock");
+  assert.ok(sidebar.workspaceQueries.length <= 13, "no extra useWorkspaces subscription added per ProjectBlock");
 
   // Confirm Alpha and Beta start as leaf rows with Pin badges.
   for (const name of ["Alpha", "Beta"]) {

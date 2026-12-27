@@ -296,10 +296,9 @@ test("a folded project rolls up the status of its sub-projects", () => {
   });
   assert.equal(badges.length, 1);
   const workspace = { project: { key: "p1-sub" }, pinnedAt: null, background: false, archivingAt: null };
-  const folded = queries[1].where;
+  const folded = queries[0].where;
   assert.equal(folded(workspace), true);
   assert.equal(folded({ ...workspace, project: { key: "p2" } }), false);
-  assert.equal(queries[0].where(workspace), false, "the workspace list stays the project's own");
   act(() => renderer.unmount());
 });
 

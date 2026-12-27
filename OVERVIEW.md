@@ -8,7 +8,9 @@ A colored line means the parent and child agents work in **different workspaces*
 
 Switch to **By relation** to see the chain of agents that started each task. For example, a checkout agent can send a layout check to one agent and payment tests to another. The tree shows both under the checkout agent, even across projects. Switch back to **By project** to see your groups.
 
-Switch to **By status** to see what needs you first. Each project shows once, with all its workspaces, under its most urgent one: Needs input, Failed, Ready to review, Working, Waiting or Done. The latest change comes first. Projects without a workspace to show are left out, and projects cannot be dragged here. The sidebar reopens in the view you used last on that device.
+Switch to **By status** to see what needs you first. Each project shows once under its most urgent workspace’s status: Needs input, Failed, Ready to review, Working, Waiting or Done. The latest change comes first. Projects without a workspace to show are left out, and projects cannot be dragged here. The sidebar reopens in the view you used last on that device.
+
+In **By project** and **By status**, each project initially shows all its workspaces. Choose a fixed count, **Automatic** or **Show all** in **Settings → Workspaces → Workspaces shown by default per project**. If you choose **Automatic**, it shows the first seven workspaces plus any unfinished ones and the open one. A fixed count includes the open workspace. **Show more** expands that project's full list, and **Show less** restores the shorter list.
 
 To hide **By relation** or **By status** on a device, turn it off under **Display → Show**. **By project** always stays, because groups are edited there.
 
@@ -27,7 +29,7 @@ The second screenshot shows where to select the view. Switching back to **Defaul
 - Drop a project on a group heading to put it last, or between projects at the insertion line. Drag a heading to reorder the whole group. On a phone or tablet, press and hold before dragging. To cancel, let go outside the list or press Escape.
 - New projects start in **Ungrouped**. Deleting a group returns its projects there.
 - Drag a workspace up or down to reorder it within its project. It cannot move to another project. Dragging switches the sort to **Manual**. Rows in **Pinned** keep their pin order.
-- Workspaces without a project (Paseo 0.22 and later) are listed under **No project**, after **Ungrouped**. The heading appears only when there is one.
+- In **By project**, workspaces without a project (Paseo 0.22 and later) appear under **No project**, after **Ungrouped**. This list uses the same default count as a project and only appears when it has workspaces. **By status** lists each one under its own status.
 - Use **⋯ → Put under project** to nest a project under another in the same group. One level is supported. **Back to top level** undoes the nesting. Removing the parent promotes its sub-projects.
 - Pin a workspace to keep it at the top. Its **⋯** menu also lets you rename it, change labels, mark it read or unread, copy a path or branch, and archive it.
 - On desktop and web, hovering a workspace row shows an Archive button beside **⋯**. In **By relation**, the same button on an agent row archives only that agent. A worktree, or anything still running, asks first; the rest is archived at once. Phones keep the **⋯** menu.

@@ -9,6 +9,7 @@ import {
 import { Icon } from "@getpaseo/plugin/client/ui";
 import type { PluginAgentSnapshot } from "@getpaseo/plugin";
 import {
+  createContext,
   memo,
   useCallback,
   useContext,
@@ -112,7 +113,9 @@ function useHighlightedRelatedKey(
   related: readonly AgentRef[],
   activeRootKey: string | undefined,
 ): string | null {
+  const clipped = useContext(ClippedRows);
   return useHighlight(sidebar, (families) => {
+    if (clipped) return null;
     const matched = related.filter((item) => isInFamilies(families, item.key));
     return (matched.find((item) => item.key === activeRootKey) ?? matched[0])?.key ?? null;
   });
@@ -223,6 +226,8 @@ function ChildBadge({
   );
 }
 
+export const ClippedRows = createContext(false);
+
 /** The row where connection lines to `agentKeys` end: a workspace's own, or a folded one that hides them. */
 function RelationAnchor({
   agentKeys,
@@ -236,6 +241,7 @@ function RelationAnchor({
   children: ReactNode;
 }) {
   const { register, refresh, refreshSync } = sidebar;
+  const clipped = useContext(ClippedRows);
   // New keys make a new ref. React clears every old ref before it sets any new one, so an agent that
   // moves between rows, as when its project unfolds, always ends up registered to the row it is on.
   const ref = useCallback(
@@ -257,9 +263,9 @@ function RelationAnchor({
 
   return (
     <View
-      ref={ref}
+      ref={clipped ? null : ref}
       collapsable={false}
-      onLayout={agentKeys.length ? (event) => {
+      onLayout={!clipped && agentKeys.length ? (event) => {
         const rect = event?.nativeEvent?.layout;
         if (rect && (rect.width <= 0 || rect.height <= 0)) return;
         refresh();

@@ -1146,7 +1146,11 @@ test("bindSidebarKeys handles Arrow nav, group/project fold, P/[/], and ignores 
   const root = {
     addEventListener: (_type, fn) => { handler = fn; },
     removeEventListener: () => { handler = null; },
-    querySelectorAll: () => [groupRow, agentRow],
+    querySelectorAll: () => [groupRow, {
+      ...agentRow,
+      closest: (sel) => (sel === "[inert]" ? groupRow : null),
+      focus: () => assert.fail("a clipped row must not take focus"),
+    }, agentRow],
   };
 
   const cleanup = bindSidebarKeys(root, (agent, direction) => {

@@ -96,7 +96,7 @@ function createDefaultRn() {
           this.value = v;
         }
       },
-      timing: () => ({ start() {}, stop() {} }),
+      timing: () => ({ start(done) { done?.({ finished: true }); }, stop() {} }),
       loop: () => ({ start() {}, stop() {} }),
     },
     PanResponder: { create: () => ({ panHandlers: {} }) },

@@ -40,7 +40,7 @@ test("the preview puts a host's tag right after the project's name, as the sideb
 });
 
 test("a reset of the appearance asks first and keeps the language", async (t) => {
-  const { root, press, saves, load } = settingsPage(t, { textSize: 15, relationWidth: 3, language: "en" });
+  const { root, press, saves, load } = settingsPage(t, { textSize: 15, relationWidth: 3, workspaceLimit: "auto", language: "en" });
   const { DEFAULT_APPEARANCE } = load("client/look.tsx");
   const ask = () => act(async () => root.findByType("SettingsAction").props.onPress());
   const dialogs = () => root.findAll((node) => node.props.title && node.props.onOpenChange).map((node) => node.props.title);
@@ -66,4 +66,35 @@ test("the other views have their own switches on the settings page", async (t) =
     await act(async () => row.props.onValueChange(false));
     assert.equal(saves.at(-1)[key], false, label);
   }
+});
+
+test("Workspaces saves a per-project limit and restores it when settings reopen", async (t) => {
+  const open = (initial) => {
+    const { root, saves } = settingsPage(t, initial);
+    act(() => root.findByProps({ accessibilityRole: "tab", accessibilityLabel: "Workspaces" }).props.onPress());
+    const select = root.findByProps({ label: "Workspaces shown by default per project" });
+    return { select, saves };
+  };
+  const { select, saves } = open({ language: "en", workspaceSort: "manual" });
+  assert.equal(select.props.value, "all");
+  assert.match(select.props.hint, /first 7/);
+  const choices = (row) => Array.from(row.props.options, (option) => option.value);
+  const offered = ["auto", "3", "5", "7", "10", "20", "all"];
+  assert.deepEqual(choices(select), offered);
+  const legacy = open({ language: "en", workspaceLimit: "4" });
+  assert.equal(legacy.select.props.value, "4");
+  assert.deepEqual(choices(legacy.select), ["4", ...offered]);
+
+  const choose = (row, value) => act(async () => row.props.onValueChange(
+    row.props.options.find((option) => option.value === value).value,
+  ));
+  await choose(select, "3");
+  assert.equal(saves[0].workspaceSort, "manual");
+  const reopened = open(saves[0]);
+  assert.equal(reopened.select.props.value, "3");
+  await choose(reopened.select, "all");
+  const all = open(reopened.saves[0]);
+  assert.equal(all.select.props.value, "all");
+  await choose(all.select, "auto");
+  assert.equal(open(all.saves[0]).select.props.value, "auto");
 });

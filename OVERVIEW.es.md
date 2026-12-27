@@ -8,7 +8,9 @@ Una **línea de color** une a los agentes que trabajan en espacios distintos. Si
 
 Cambia a **Por relación** para ver quién inició cada tarea. Por ejemplo, el agente que prepara la pantalla de pago puede encargar la revisión del diseño móvil y las pruebas de pago a dos subagentes. Ambos aparecen debajo del agente que los inició, incluso si trabajan en proyectos distintos. Vuelve a **Por proyecto** para ver los grupos.
 
-Cambia a **Por estado** para ver primero lo que te necesita. Cada proyecto aparece una vez, con todos sus espacios, bajo el estado del más urgente. El cambio más reciente va primero. Los proyectos sin espacios que mostrar no aparecen, y aquí no se pueden arrastrar proyectos. La barra lateral se abre en la última vista que usaste en ese dispositivo.
+Cambia a **Por estado** para ver primero lo que te necesita. Cada proyecto aparece una vez, bajo el estado de su espacio más urgente. El cambio más reciente va primero. Los proyectos sin espacios que mostrar no aparecen, y aquí no se pueden arrastrar proyectos. La barra lateral se abre en la última vista que usaste en ese dispositivo.
+
+En **Por proyecto** y **Por estado**, cada proyecto muestra al principio todos sus espacios de trabajo. En **Ajustes → Espacios de trabajo → Espacios de trabajo visibles por defecto en cada proyecto** puedes elegir una cantidad fija, **Automático** o **Mostrar todos**. Si eliges **Automático**, muestra los siete primeros espacios, los que siguen pendientes y el que tienes abierto. La cantidad fija incluye el espacio abierto. **Mostrar más** despliega la lista completa de ese proyecto y **Mostrar menos** vuelve a la lista corta.
 
 Si no usas **Por relación** o **Por estado**, puedes ocultarlas en ese dispositivo desde **Opciones de vista → Mostrar**. **Por proyecto** siempre está, porque ahí se editan los grupos.
 
@@ -27,7 +29,7 @@ La segunda captura muestra dónde elegir la vista. Si vuelves a la vista predete
 - Suelta un proyecto sobre el encabezado para añadirlo al final del grupo. Para colocarlo entre dos proyectos, suéltalo en la línea de inserción. Arrastra el encabezado para mover todo el grupo. En pantallas táctiles, mantén pulsado el nombre antes de arrastrarlo. Para cancelar, suéltalo fuera de la lista o pulsa Escape.
 - Los proyectos nuevos aparecen en **Sin grupo**. Al borrar un grupo, sus proyectos vuelven allí.
 - Arrastra un espacio de trabajo hacia arriba o hacia abajo para cambiar su orden dentro del proyecto. No puede pasar a otro proyecto. Al arrastrarlo, el orden cambia a **Manual**. Los de **Fijados** siguen el orden en que los fijaste.
-- Los espacios de trabajo sin proyecto (Paseo 0.22 o posterior) aparecen en **Sin proyecto**, después de **Sin grupo**. El encabezado solo se muestra cuando hay alguno.
+- En **Por proyecto**, los espacios de trabajo sin proyecto (Paseo 0.22 o posterior) aparecen en **Sin proyecto**, después de **Sin grupo**. La lista muestra por defecto la misma cantidad que un proyecto y solo aparece si hay espacios. En **Por estado**, cada espacio aparece bajo su propio estado.
 - En **⋯ → Anidar en un proyecto**, elige un proyecto del mismo grupo. Se admite un nivel de anidación. Elige **Volver al nivel principal** para sacarlo. Si quitas el proyecto padre, los subproyectos ocupan su lugar.
 - Fija un espacio de trabajo para verlo arriba. El menú **⋯** también permite cambiar el nombre o las etiquetas, marcarlo como leído o no leído, copiar la ruta o la rama y archivarlo.
 - En escritorio y web, al pasar el puntero por un espacio de trabajo aparece un botón Archivar junto a **⋯**. En **Por relación**, el mismo botón en la fila de un agente archiva solo ese agente. Un worktree o algo que sigue en ejecución pide confirmación; lo demás se archiva al momento. En el teléfono se usa el menú **⋯**.

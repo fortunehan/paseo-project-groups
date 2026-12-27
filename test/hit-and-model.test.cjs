@@ -350,7 +350,7 @@ test("R19: a folded project's count includes its sub-projects", (t) => {
         },
       },
     });
-    const { ProjectBlock } = loader("client/rows.tsx");
+    const { ProjectBlock, WorkspaceOrders } = loader("client/rows.tsx");
     const { DragProvider } = loader("client/drag.tsx");
     let renderer;
     act(() => {
@@ -358,7 +358,9 @@ test("R19: a folded project's count includes its sub-projects", (t) => {
         React.createElement(
           DragProvider,
           { value: noopDrag },
-          React.createElement(ProjectBlock, {
+          React.createElement(WorkspaceOrders.Provider, {
+            value: { listed: new Map([["host:p1", workspaces.map((item) => item.ref)]]), previews: new Map(), expandedProjects: new Set() },
+          }, React.createElement(ProjectBlock, {
             reference: { key: "host:p1", id: "p1", hostId: "host" },
             groupId: "g1",
             nested: false,
@@ -374,7 +376,7 @@ test("R19: a folded project's count includes its sub-projects", (t) => {
             onToggle: noop,
             onMenu: noop,
             renderWorkspace: () => null,
-          }),
+          })),
         ),
       );
     });

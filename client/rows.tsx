@@ -19,8 +19,6 @@ import { appFontSize, FINGER, useLook, type Look } from "./look";
 import { LabelChip, labelKey, useLabelCatalog } from "./labels";
 import {
   compactTimeAgo,
-  compareManual,
-  compareWorkspaceTimes,
   mostUrgent,
   NO_PROJECT_KEY,
   projectKeyOf,
@@ -36,15 +34,22 @@ import type { ProjectGroup } from "../shared/settings";
 
 type Theme = PluginSidebarViewProps["theme"];
 
-/** What the Manual workspace sort reads. */
+/** The order and membership of each project's workspaces. */
 export interface WorkspaceOrderState {
   /** Saved order: project ref key -> workspace ref keys, top first. */
   projects: Readonly<Record<string, readonly string[]>>;
   /** Workspace ref key -> project ref key for every workspace not being archived, hidden ones included. */
   projectOf: ReadonlyMap<string, string>;
+  listed: ReadonlyMap<string, readonly WorkspaceRef[]>;
+  previews: ReadonlyMap<string, readonly WorkspaceRef[]>;
+  expandedProjects: ReadonlySet<string>;
 }
 
-export const WorkspaceOrders = createContext<WorkspaceOrderState>({ projects: {}, projectOf: new Map() });
+export const WorkspaceOrders = createContext<WorkspaceOrderState>({
+  projects: {}, projectOf: new Map(), listed: new Map(), previews: new Map(), expandedProjects: new Set(),
+});
+
+const NO_WORKSPACES: readonly WorkspaceRef[] = [];
 
 /** What a workspace row needs to be dragged within its project. See `WorkspaceDragSubject`. */
 export interface WorkspaceDrag {
@@ -52,29 +57,10 @@ export interface WorkspaceDrag {
   shown: readonly string[];
 }
 
-/** The same object until the project's list changes. */
-function useWorkspaceDrag(projectKey: string, workspaces: readonly WorkspaceRef[]): WorkspaceDrag {
-  return useMemo(() => ({ projectKey, shown: workspaces.map((item) => item.key) }), [projectKey, workspaces]);
-}
-
-/** The order a project lists its workspaces in, from the Sort setting. */
-function useWorkspaceOrderBy(projectKey: string) {
-  const look = useLook();
-  const saved = useContext(WorkspaceOrders).projects[projectKey];
-  return look.workspaceSort === "name"
-    ? ("name" as const)
-    : look.workspaceSort === "manual"
-      ? compareManual(saved)
-      : compareWorkspaceTimes(look.workspaceSort);
-}
-
-/** The workspaces a project lists, in its order. */
 export function useListedWorkspaces(projectKey: string) {
-  const look = useLook();
-  return useWorkspaces({
-    where: (item) => projectKeyOf(item) === projectKey && isListed(item, look),
-    orderBy: useWorkspaceOrderBy(projectKey),
-  });
+  const { previews, listed, expandedProjects } = useContext(WorkspaceOrders);
+  const preview = previews.get(projectKey);
+  return preview && !expandedProjects.has(projectKey) ? preview : listed.get(projectKey) ?? NO_WORKSPACES;
 }
 
 const ROUNDED_INSET = 4;
@@ -1658,6 +1644,52 @@ const ProjectHeading = memo(function ProjectHeading({
   );
 });
 
+type RenderWorkspace = (workspace: WorkspaceRef, indent: number, rowIndex?: number, drag?: WorkspaceDrag) => ReactNode;
+type RenderOverflow = (projectKey: string, indent: number, count: number, expanded: boolean, rows: () => ReactNode) => ReactNode;
+
+// A status change can rebuild every project's list. Only a change of order or membership affects dragging.
+function useSteadyWorkspaces(rows: readonly WorkspaceRef[]) {
+  const kept = useRef(rows);
+  const previous = kept.current;
+  if (rows !== previous && (rows.length !== previous.length || rows.some((row, i) => row.key !== previous[i].key))) {
+    kept.current = rows;
+  }
+  return kept.current;
+}
+
+function useWorkspaceList(projectKey: string, look: Look) {
+  const { listed, previews, expandedProjects } = useContext(WorkspaceOrders);
+  const workspaces = listed.get(projectKey) ?? NO_WORKSPACES;
+  const preview = previews.get(projectKey);
+  const expanded = expandedProjects.has(projectKey);
+  const shown = useSteadyWorkspaces(preview && !expanded ? preview : workspaces);
+  const drag = useMemo(() => ({ projectKey, shown: shown.map((item) => item.key) }), [projectKey, shown]);
+  const hidden = preview && !expanded && look.workspaceLimit !== "auto" && look.showFoldedStatus
+    ? (item: PluginWorkspaceSnapshot) =>
+        projectKeyOf(item) === projectKey && isListed(item, look) && !preview.some((row) => row.key === item.ref.key)
+    : null;
+
+  function renderRows(indent: number, renderWorkspace: RenderWorkspace, renderOverflow: RenderOverflow) {
+    const row = (workspace: WorkspaceRef, index: number) => renderWorkspace(workspace, indent, index, drag);
+    if (!preview) return shown.map(row);
+    const overflowRows = () => {
+      if (expanded) return shown.slice(preview.length).map((workspace, i) => row(workspace, i + preview.length));
+      // The open workspace and unfinished work can come from anywhere in the sorted list.
+      const visible = new Set(drag.shown);
+      return workspaces.filter((workspace) => !visible.has(workspace.key))
+        .map((workspace) => renderWorkspace(workspace, indent));
+    };
+    return (
+      <>
+        {(expanded ? shown.slice(0, preview.length) : shown).map(row)}
+        {renderOverflow(projectKey, indent, workspaces.length - preview.length, expanded, overflowRows)}
+      </>
+    );
+  }
+
+  return { count: workspaces.length, hidden, renderRows };
+}
+
 export function ProjectBlock({
   reference,
   groupId,
@@ -1675,6 +1707,7 @@ export function ProjectBlock({
   onRename = NOOP,
   onCancelRename = NOOP,
   renderWorkspace,
+  renderOverflow,
   hostLabel = null,
   relation,
   children,
@@ -1704,7 +1737,8 @@ export function ProjectBlock({
   /** Called with the typed name. Submit and blur both call it. */
   onRename?: (reference: ProjectRef, typed: string) => void;
   onCancelRename?: () => void;
-  renderWorkspace: (workspace: WorkspaceRef, indent: number, rowIndex?: number, drag?: WorkspaceDrag) => ReactNode;
+  renderWorkspace: RenderWorkspace;
+  renderOverflow: RenderOverflow;
   /** Host name shown after the project name when several hosts are connected; null hides it. */
   hostLabel?: string | null;
   relation?: FoldRelation;
@@ -1714,12 +1748,12 @@ export function ProjectBlock({
   const look = useLook();
   const styles = useRowStyles(view.theme);
   const project = useProject(reference, (item) => ({ name: item.displayName }));
-  const workspaces = useListedWorkspaces(reference.key);
-  const drag = useWorkspaceDrag(reference.key, workspaces);
-  const expandable = hasListedRows(workspaces.length, subProjects.length);
+  const { count, hidden, renderRows } = useWorkspaceList(reference.key, look);
+  const expandable = hasListedRows(count, subProjects.length);
   const rolledUp = (item: PluginWorkspaceSnapshot) =>
     (projectKeyOf(item) === reference.key || subProjects.includes(projectKeyOf(item))) && isListed(item, look);
-  const status = useFoldedStatus(collapsed && look.showFoldedStatus ? rolledUp : null, byStatus ? STATUS_SECTIONS : undefined);
+  const status = useFoldedStatus(collapsed && look.showFoldedStatus ? rolledUp : hidden,
+    byStatus ? STATUS_SECTIONS : undefined);
   const holdsActive = useHoldsActive(view, collapsed ? rolledUp : null);
   // A sub-project sits where its parent's workspaces start.
   const shift = nested ? look.workspaceIndent - look.projectIndent : 0;
@@ -1735,6 +1769,7 @@ export function ProjectBlock({
     menu: () => onMenu(reference),
   });
   const indent = look.projectIndent + shift;
+  const workspaceIndent = look.workspaceIndent + shift;
 
   if (!project) return null;
   return (
@@ -1764,7 +1799,7 @@ export function ProjectBlock({
           status={status}
           holdsActive={holdsActive}
           highlighted={relation?.highlighted ?? false}
-          hiddenRows={collapsed ? workspaces.length + subProjects.length : 0}
+          hiddenRows={collapsed ? count + subProjects.length : 0}
           pinnedCount={pinnedCount}
           hostLabel={hostLabel}
           theme={view.theme}
@@ -1772,21 +1807,20 @@ export function ProjectBlock({
           actions={actions}
         />
       )}
-      {collapsed
-        ? null
-        : workspaces.map((workspace, index) => renderWorkspace(workspace, look.workspaceIndent + shift, index, drag))}
+      {collapsed ? null : renderRows(workspaceIndent, renderWorkspace, renderOverflow)}
       {collapsed ? null : children}
     </View>
   );
 }
 
-export function SectionHeading({ title, view }: { title: string; view: PluginSidebarViewProps }) {
+export function SectionHeading({ title, view, status }: { title: string; view: PluginSidebarViewProps; status?: Indicator }) {
   const styles = useRowStyles(view.theme);
   return (
     <View style={styles.header}>
       <Text accessibilityRole="header" selectable={false} style={styles.mutedHeading}>
         {title}
       </Text>
+      {status && status !== "done" ? <StatusBadge status={status} theme={view.theme} backdrop={false} /> : null}
     </View>
   );
 }
@@ -1795,17 +1829,19 @@ export function SectionHeading({ title, view }: { title: string; view: PluginSid
 export function NoProjectSection({
   view,
   renderWorkspace,
+  renderOverflow,
 }: {
   view: PluginSidebarViewProps;
-  renderWorkspace: (workspace: WorkspaceRef, indent: number, rowIndex?: number, drag?: WorkspaceDrag) => ReactNode;
+  renderWorkspace: RenderWorkspace;
+  renderOverflow: RenderOverflow;
 }) {
   const t = useT();
-  const workspaces = useListedWorkspaces(NO_PROJECT_KEY);
-  const drag = useWorkspaceDrag(NO_PROJECT_KEY, workspaces);
+  const { hidden, renderRows } = useWorkspaceList(NO_PROJECT_KEY, useLook());
+  const status = useFoldedStatus(hidden);
   return (
     <View>
-      <SectionHeading title={t("sidebar.noProject")} view={view} />
-      {workspaces.map((reference, index) => renderWorkspace(reference, 18, index, drag))}
+      <SectionHeading title={t("sidebar.noProject")} view={view} status={status} />
+      {renderRows(18, renderWorkspace, renderOverflow)}
     </View>
   );
 }

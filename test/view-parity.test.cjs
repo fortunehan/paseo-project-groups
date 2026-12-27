@@ -129,6 +129,16 @@ function statusOfRow(renderer, load, title) {
   return { color: dot.props.color, running: Boolean(dot.props.running) };
 }
 
+test("the per-project limit shortens project lists but never cuts the relation tree", (t) => {
+  const { renderer } = mountFixture(t, { workspaceLimit: "1" });
+  const change = (label) => act(() => renderer.root.findByProps({ accessibilityLabel: label, accessibilityRole: "button" }).props.onPress());
+  assert.deepEqual(workspaceRowTitles(renderer), ["Alpha task", "Beta task"]);
+  change("By status");
+  assert.deepEqual(workspaceRowTitles(renderer), ["Alpha task", "Beta task"]);
+  change("By relation");
+  assert.deepEqual(workspaceRowTitles(renderer), ["Mid task", "Zeta task", "Alpha task", "Beta task"]);
+});
+
 // --- Sort (name, created, lastPrompt) ---
 
 test("By project honours workspaceSort: name, created, and lastPrompt", (t) => {

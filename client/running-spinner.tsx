@@ -155,6 +155,10 @@ function subscribeMotion(listener: () => void) {
 }
 const motionReduced = () => reduced;
 
+export function useReducedMotion() {
+  return useSyncExternalStore(subscribeMotion, motionReduced);
+}
+
 export function RunningSpinner({
   color, size, kind = "spinner", animate = true,
 }: {
@@ -163,7 +167,7 @@ export function RunningSpinner({
   kind?: RunningIndicator;
   animate?: boolean;
 }) {
-  const still = useSyncExternalStore(subscribeMotion, motionReduced);
+  const still = useReducedMotion();
   if (isPet(kind)) {
     // Use the existing row gutters for the silhouette without moving the title.
     const side = size === 10 ? 14 : size === 12 ? 22 : 40;

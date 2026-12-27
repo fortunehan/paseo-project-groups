@@ -197,7 +197,8 @@ export function bindSidebarKeys(
     const agent = row.getAttribute("data-pg-agent");
     let action: (() => void) | undefined;
     if (key === "ArrowUp" || key === "ArrowDown") {
-      const items = Array.from(root.querySelectorAll("[data-pg-nav]")).filter((item) => item.getClientRects().length);
+      const items = Array.from(root.querySelectorAll("[data-pg-nav]"))
+        .filter((item) => item.getClientRects().length && !item.closest("[inert]"));
       const next = items[items.indexOf(row) + (key === "ArrowUp" ? -1 : 1)];
       if (next) action = () => next.focus();
     } else if (key === "ArrowLeft" || key === "ArrowRight") {

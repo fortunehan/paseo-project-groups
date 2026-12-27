@@ -301,7 +301,7 @@ function fourProjects(t, options) {
   t.after(() => harness.unmount());
   harness.resetCounts();
   const active = (i) => ({ workspace: workspaces[i].ref, agent: null });
-  return { harness, root, active };
+  return { harness, root, active, workspaces };
 }
 
 for (const mode of ["project", "relation"]) {
@@ -334,6 +334,24 @@ for (const mode of ["project", "relation"]) {
     assert.deepEqual(opened, mode === "project" ? ["w7", "a11"] : ["a7", "a11"]);
   });
 }
+
+test("Automatic leaves unchanged rows alone when a workspace starts running", (t) => {
+  const { harness, root, workspaces } = fourProjects(t, { appearance: { workspaceLimit: "auto" } });
+  const visible = () => root.findAllByType("Pressable")
+    .filter((row) => /^Open Workspace \d+$/.test(row.props.accessibilityLabel));
+  assert.equal(visible().length, 28);
+
+  workspaces[2].indicator = workspaces[2].status = "running";
+  harness.show();
+  assert.deepEqual(harness.drawn().filter((title) => title !== "Workspace 2"), []);
+
+  harness.resetCounts();
+  workspaces[9].indicator = workspaces[9].status = "running";
+  harness.show();
+  assert.equal(visible().length, 29);
+  assert.ok(harness.drawn().includes("Workspace 9"));
+  assert.deepEqual(harness.drawn().filter((title) => !/^Workspace \d$/.test(title)), []);
+});
 
 test("folding a project leaves the rows of the other projects alone", async (t) => {
   const { harness } = fourProjects(t);

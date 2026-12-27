@@ -46,6 +46,7 @@ export interface Look {
   relationWidth: AppearanceValues["relationWidth"];
   relationColor: string | null;
   workspaceSort: WorkspaceSort;
+  workspaceLimit: AppearanceValues["workspaceLimit"];
   workspaceTitle: WorkspaceTitle;
   showBackground: boolean;
 }
@@ -126,6 +127,7 @@ export function lookFrom(values: AppearanceValues, touch = false, app?: ReturnTy
     relationWidth: values.relationWidth,
     relationColor: values.relationColor,
     workspaceSort: values.workspaceSort,
+    workspaceLimit: values.workspaceLimit,
     workspaceTitle: values.workspaceTitle,
     showBackground: values.showBackground,
   };
