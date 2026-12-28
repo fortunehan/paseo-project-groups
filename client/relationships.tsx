@@ -167,7 +167,8 @@ export interface RelationshipActions extends HighlightSource {
   /** `running` asks before archiving, because archiving stops the run. */
   archive(agent: AgentRef, options: { name: string; running: boolean }): void;
   menu(workspace: WorkspaceRef): void;
-  register(key: string, node: View | null): void;
+  /** `owner` is the node being released: a row that took the key since keeps it. */
+  register(key: string, node: View | null, owner?: View): void;
   refresh(): void;
   refreshSync(): void;
 }
@@ -229,8 +230,32 @@ function ChildBadge({
 
 export const ClippedRows = createContext(false);
 
-/** The key a workspace row registers under, so a jump can measure it. Agent keys are `host:id`. */
-export const workspaceAnchorKey = (workspace: string) => `workspace:${workspace}`;
+/**
+ * The key a workspace row registers under, so a jump can measure it. A Pinned row has a key of its
+ * own: while a held section still shows the workspace, both rows exist and the jump goes to Pinned.
+ * Agent keys are `host:id`.
+ */
+export const workspaceAnchorKey = (workspace: string, pinned = false) =>
+  `${pinned ? "pinned" : "workspace"}:${workspace}`;
+
+/**
+ * A ref that registers its node under `keys`. New keys make a new ref. React clears every old ref
+ * before it sets any new one, so an agent that moves between rows, as when its project unfolds,
+ * always ends up registered to the row it is on. A row that goes while another has taken its key
+ * leaves that key alone: a held row and its replacement can show the same workspace for a while.
+ */
+function useAnchorRef(register: RelationshipActions["register"], keys: readonly string[]) {
+  const held = useRef<View | null>(null);
+  return useCallback(
+    (node: View | null) => {
+      const owner = held.current;
+      held.current = node;
+      for (const key of keys) register(key, node, owner ?? undefined);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [keys.join("\0"), register],
+  );
+}
 
 /** The row where connection lines to `agentKeys` end: a workspace's own, or a folded one that hides them. */
 function RelationAnchor({
@@ -246,15 +271,7 @@ function RelationAnchor({
 }) {
   const { register, refresh, refreshSync } = sidebar;
   const clipped = useContext(ClippedRows);
-  // New keys make a new ref. React clears every old ref before it sets any new one, so an agent that
-  // moves between rows, as when its project unfolds, always ends up registered to the row it is on.
-  const ref = useCallback(
-    (node: View | null) => {
-      for (const key of agentKeys) register(key, node);
-    },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [agentKeys.join("\0"), register],
-  );
+  const ref = useAnchorRef(register, agentKeys);
 
   // Reordering workspaces inside a project preserves container height (so ResizeObserver does not
   // fire); trigger a synchronous re-measure when this row's index changes.
@@ -1055,6 +1072,7 @@ export function RelationshipWorkspace({
   onMenu,
   onArchive,
   showProject = false,
+  pinned = false,
   drag,
   dragging = false,
 }: {
@@ -1067,6 +1085,8 @@ export function RelationshipWorkspace({
   onMenu: (ref: WorkspaceRef) => void;
   onArchive?: (ref: WorkspaceRef, confirm: boolean) => void;
   showProject?: boolean;
+  /** The row is in the Pinned section. */
+  pinned?: boolean;
   /** Set in a project's list, where the row moves within the project. */
   drag?: WorkspaceDrag;
   /** This workspace is the one being dragged. */
@@ -1108,8 +1128,8 @@ export function RelationshipWorkspace({
     (look.showRelations && (model.parents.has(agent.key) || model.children.has(agent.key))),
   );
   const clipped = useContext(ClippedRows);
-  const { register } = sidebar;
-  const anchor = useCallback((node: View | null) => register(workspaceAnchorKey(reference.key), node), [register, reference.key]);
+  const anchorKeys = useMemo(() => [workspaceAnchorKey(reference.key, pinned)], [pinned, reference.key]);
+  const anchor = useAnchorRef(sidebar.register, anchorKeys);
   const shared = { reference, indent, tabs, onMenu, onArchive, onOpen, showProject, drag, anchor: clipped ? undefined : anchor };
   // The drop slot spans the row and its open tabs, which move with it.
   const slotRef = useOptionalDragSlot(
@@ -1171,18 +1191,27 @@ function compareAgentTitles(left: PluginAgentSnapshot, right: PluginAgentSnapsho
   return left.title.localeCompare(right.title);
 }
 
+const NO_ROWS: readonly RelationshipRow[] = [];
+
 export function RelationshipsList({
   sidebar,
   hostLabel,
+  onRows,
 }: {
   sidebar: RelationshipActions;
   hostLabel?: (hostId: string) => string;
+  /** Called with the rows as shown, top to bottom, and with none once the list is gone. */
+  onRows?: (rows: readonly RelationshipRow[]) => void;
 }) {
   const { theme, layout } = sidebar.view;
   const styles = useRowStyles(theme);
   const t = useT();
   const order = useRelationOrder(sidebar.model);
   const nodes = useMemo(() => relationshipRows(sidebar.model, order), [order, sidebar.model]);
+  useEffect(() => {
+    onRows?.(nodes);
+    return () => onRows?.(NO_ROWS);
+  }, [nodes, onRows]);
   if (!nodes.length) return <Text style={[styles.detail, { padding: 12 }]}>{t("relation.empty")}</Text>;
   const base = layout.compact ? 10 : 12;
   const step = layout.compact ? 12 : 14;

@@ -218,19 +218,84 @@ test("By relation: goes to the open agent's row", async (t) => {
   assert.equal(harness.scrollCalls[0].y, BELOW_VIEW);
 });
 
-test("By relation: with no open agent, goes to an agent of the open workspace", async (t) => {
+// The first row of the open workspace is the one at NEAR: any other pick would scroll to FAR.
+const firstRowCases = {
+  // By name Alpha comes first. By relation lists the newest agent first.
+  "Zulu is newer": [
+    { name: "Alpha", created: "2026-01-01T10:00:00Z" },
+    { name: "Zulu", created: "2026-01-03T10:00:00Z" },
+    { name: "Alpha", created: "Zulu", lastPrompt: "Zulu", manual: "Zulu" },
+  ],
+  "Alpha is newer": [
+    { name: "Zulu", created: "2026-01-01T10:00:00Z" },
+    { name: "Alpha", created: "2026-01-03T10:00:00Z" },
+    { name: "Alpha", created: "Alpha", lastPrompt: "Alpha", manual: "Alpha" },
+  ],
+};
+for (const [label, [first, second, expected]] of Object.entries(firstRowCases)) {
+  for (const sort of ["name", "created", "lastPrompt", "manual"]) {
+    test(`By relation: with no open agent, goes to the first row of the open workspace (${label}, sorted by ${sort})`, async (t) => {
+      const [one, two] = [workspace("one", api), workspace("two", web)];
+      const agents = [first, second].map(({ name, created }) => agent(name, one, { createdAt: created }));
+      const shown = expected[sort];
+      const { harness, jump, renderer, press } = mount(t, {
+        rows: { Alpha: FAR, Zulu: FAR, [shown]: NEAR },
+        mode: "relation",
+        appearance: { workspaceSort: sort },
+        workspaces: [one, two],
+        agents: [...agents, agent("other", two)],
+        activeWorkspace: one.ref,
+      });
+      const labels = renderer.root
+        .findAll((node) => node.type === "Pressable" && /^Open (Alpha|Zulu)$/.test(node.props.accessibilityLabel ?? ""))
+        .map((node) => node.props.accessibilityLabel.slice("Open ".length));
+      assert.equal(labels[0], shown, "the list shows it first");
+      assert.equal(jump().props.accessibilityState.disabled, false);
+      await press();
+      assert.deepEqual(harness.scrollCalls, [], "it is in view");
+    });
+  }
+}
+
+test("By relation: the first row of the open workspace follows the tree, under its parent", async (t) => {
   const [one, two] = [workspace("one", api), workspace("two", web)];
-  const [first, second] = [agent("first", one), agent("second", one)];
+  const parent = agent("Zed", two);
+  // Alpha is the older agent, but it hangs under Zed, below Beta, which By name comes first.
+  const { harness, press } = mount(t, {
+    rows: { Alpha: FAR, Beta: NEAR },
+    mode: "relation",
+    appearance: { workspaceSort: "name" },
+    workspaces: [one, two],
+    agents: [
+      agent("Alpha", one, { createdAt: "2026-01-01T10:00:00Z", parentAgent: parent.ref }),
+      agent("Beta", one, { createdAt: "2026-01-02T10:00:00Z" }),
+      parent,
+    ],
+    activeWorkspace: one.ref,
+  });
+  await press();
+  assert.deepEqual(harness.scrollCalls, []);
+});
+
+test("By relation: an open agent of another workspace is not a target", async (t) => {
+  const [one, two] = [workspace("one", api), workspace("two", web)];
+  const other = agent("other", two);
+  const alone = mount(t, { mode: "relation", workspaces: [one, two], agents: [other], activeWorkspace: one.ref, activeAgent: other.ref });
+  assert.equal(alone.jump().props.accessibilityState.disabled, true);
+  await alone.press();
+  assert.deepEqual(alone.harness.scrollCalls, []);
+
   const { harness, jump, press } = mount(t, {
-    rows: { first: FAR, second: FAR },
+    rows: { first: FAR, other: NEAR },
     mode: "relation",
     workspaces: [one, two],
-    agents: [first, second, agent("other", two)],
+    agents: [agent("first", one), other],
     activeWorkspace: one.ref,
+    activeAgent: other.ref,
   });
   assert.equal(jump().props.accessibilityState.disabled, false);
   await press();
-  assert.equal(harness.scrollCalls.length, 1);
+  assert.deepEqual(plain(harness.scrollCalls), [{ y: BELOW_VIEW, animated: false }], "it went to its own row");
 });
 
 test("By relation: without an agent in the open workspace the button is disabled", async (t) => {
@@ -289,4 +354,82 @@ test("the button is in the toolbar in every view", (t) => {
     const { jump } = mount(t, { mode, workspaces: [one], agents: [agent("a", one)], activeWorkspace: one.ref });
     assert.ok(jump(), mode);
   }
+});
+
+test("By status: a workspace pinned while its old row is held can be found, with both rows or after", async (t) => {
+  for (const renameFirst of [false, true]) {
+    const loose = workspace("target", null, "waiting");
+    const sidebar = mount(t, {
+      rows: { target: FAR },
+      mode: "status",
+      workspaces: [loose, workspace("one", api)],
+      activeWorkspace: loose.ref,
+    });
+    const { harness, renderer } = sidebar;
+    const press = (label) =>
+      act(async () => renderer.root.findByProps({ accessibilityRole: "button", accessibilityLabel: label }).props.onPress());
+    act(() => {
+      for (const row of renderer.root.findAll((node) => node.type === "Pressable" && node.props.dataSet?.pgNav === "")) {
+        row.props.onHoverIn?.();
+      }
+    });
+    // The menu keeps the status sections as they are while the workspace moves to Pinned.
+    await press("Actions for Api");
+    await act(async () => {
+      loose.pinnedAt = "2026-01-02T10:00:00Z";
+      harness.rerender();
+    });
+    assert.equal(sidebar.open("target").length, 2, "the held section and Pinned both show it");
+    if (renameFirst) {
+      await press("Rename");
+      await act(async () => renderer.root.findByType("TextInput").props.onSubmitEditing());
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 50)));
+      assert.equal(sidebar.open("target").length, 1, "the held section is gone");
+    }
+    assert.equal(sidebar.jump().props.accessibilityState.disabled, false);
+    await sidebar.press();
+    assert.deepEqual(plain(harness.scrollCalls), [{ y: BELOW_VIEW, animated: false }], `after renaming: ${renameFirst}`);
+  }
+});
+
+test("a row that goes does not take the key of a row that has replaced it", async (t) => {
+  const React = require("react");
+  const { create } = require("react-test-renderer");
+  const { createLoader } = require("./helpers/loader.cjs");
+  const { useRelationshipRail } = createLoader()("client/relationship-rail.tsx");
+  const scrolls = [];
+  const node = (top) => ({ measureLayout: (_to, onSuccess) => onSuccess(0, top, 280, 28) });
+  let rail;
+  function Probe() {
+    const content = React.useRef(null);
+    const scroll = React.useRef(null);
+    rail = useRelationshipRail([], content, scroll);
+    return React.createElement("ScrollView", { ref: scroll }, React.createElement("View", { ref: content }));
+  }
+  let renderer;
+  act(() => {
+    renderer = create(React.createElement(Probe), {
+      createNodeMock: (element) => (element.type === "ScrollView" ? { scrollTo: (to) => scrolls.push(to.y) } : {}),
+    });
+  });
+  t.after(() => act(() => renderer.unmount()));
+  const reveal = async () => {
+    await act(async () => rail.revealAgent("k", { wasCollapsed: true }));
+    await act(async () => new Promise((resolve) => setTimeout(resolve, 20)));
+    return scrolls.splice(0);
+  };
+  const [held, replacement] = [node(100), node(2000)];
+  act(() => {
+    rail.register("k", held);
+    rail.register("k", replacement);
+    rail.register("k", null, held);
+  });
+  assert.deepEqual(await reveal(), [2000 - SCROLL_MARGIN], "the replacement is still found");
+  act(() => rail.register("k", null, replacement));
+  assert.deepEqual(await reveal(), [], "released by its own owner");
+  act(() => {
+    rail.register("k", replacement);
+    rail.register("k", null);
+  });
+  assert.deepEqual(await reveal(), [], "a release without an owner still clears the key");
 });

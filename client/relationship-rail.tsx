@@ -610,8 +610,9 @@ export function useRelationshipRail(
     if (!measureSyncNow()) refresh();
   }, [families, hasVisibleFamily, layoutKey, measureSyncNow, refresh]);
 
-  const register = useCallback((key: string, node: View | null) => {
+  const register = useCallback((key: string, node: View | null, owner?: View) => {
     const prev = nodes.current.get(key);
+    if (!node && owner && prev !== owner) return;
     if (prev === (node ?? undefined)) return;
     if (node) nodes.current.set(key, node);
     else nodes.current.delete(key);

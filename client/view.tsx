@@ -109,7 +109,7 @@ import {
   type WorkspaceOrderState,
 } from "./rows";
 import { useOptimisticSettings, useSettingsSaver, useSettingsValues, type SettingsTransform } from "./save";
-import { agentRelationships, foldFamilies, relationshipFamilies } from "./relationship-model";
+import { agentRelationships, foldFamilies, relationshipFamilies, type RelationshipRow } from "./relationship-model";
 import { useRelationshipRail } from "./relationship-rail";
 import {
   FoldAnchor,
@@ -1183,18 +1183,31 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     openAgent(agent);
   }, [openAgent, relationships, revealRow]);
 
-  /** The row of the open workspace, or in By relation of its agent. Null while no row shows it. */
+  /** The rows By relation shows, top to bottom. */
+  const relationRows = useRef<readonly RelationshipRow[]>([]);
+  const setRelationRows = useCallback((rows: readonly RelationshipRow[]) => {
+    relationRows.current = rows;
+  }, []);
+  /** The open workspace, or null while no row shows it. In By relation it needs an agent row. */
   const jumpTarget = useMemo(() => {
     const workspace = view.active.workspace?.key;
     const project = workspace && workspaceProjects.get(workspace);
     if (!workspace || !project || awaitsProject(workspace, project)) return null;
-    if (!byRelation) return { workspace, anchor: workspaceAnchorKey(workspace) };
-    const agent = activeAgentKey ?? relationships.byWorkspace.get(workspace)?.[0]?.key;
-    return agent ? { workspace, anchor: agent } : null;
-  }, [activeAgentKey, awaitsProject, byRelation, relationships.byWorkspace, view.active.workspace, workspaceProjects]);
+    return !byRelation || relationships.byWorkspace.has(workspace) ? workspace : null;
+  }, [awaitsProject, byRelation, relationships.byWorkspace, view.active.workspace, workspaceProjects]);
   const jumpToCurrent = useCallback(() => {
-    if (jumpTarget) revealRow(jumpTarget.workspace, jumpTarget.anchor, false);
-  }, [jumpTarget, revealRow]);
+    if (!jumpTarget) return;
+    if (!byRelation) {
+      revealRow(jumpTarget, workspaceAnchorKey(jumpTarget, pinnedKeys.has(jumpTarget)), false);
+      return;
+    }
+    // The open agent if it belongs to the workspace, else the first row the list shows for it.
+    const ownedBy = (key: string) => relationships.workspaces.get(key) === jumpTarget;
+    const anchor = activeAgentKey && ownedBy(activeAgentKey)
+      ? activeAgentKey
+      : relationRows.current.find((row) => ownedBy(row.agent.key))?.agent.key;
+    if (anchor) revealRow(jumpTarget, anchor, false);
+  }, [activeAgentKey, byRelation, jumpTarget, pinnedKeys, relationships.workspaces, revealRow]);
 
   useEffect(() => bindSidebarKeys(viewportRef.current, (key, direction) => {
     const localParent = relationships.tabParents.get(key);
@@ -1608,7 +1621,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   );
   const draggedWorkspace = drag.subject?.kind === "workspace" ? drag.subject.key : null;
   const renderWorkspace = useCallback(
-    (reference: WorkspaceRef, indent: number, rowIndex?: number, order?: WorkspaceDrag, showProject = false) => (
+    (reference: WorkspaceRef, indent: number, rowIndex?: number, order?: WorkspaceDrag, showProject = false, pinned = false) => (
       <RelationshipWorkspace
         key={reference.key}
         reference={reference}
@@ -1620,6 +1633,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
         onMenu={openWorkspaceMenu}
         onArchive={archiveWorkspace}
         showProject={showProject}
+        pinned={pinned}
         drag={order}
         dragging={draggedWorkspace === reference.key}
       />
@@ -1738,7 +1752,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
   const pinnedSection = pinned.length ? (
     <View>
       <SectionHeading title={t("sidebar.pinned")} view={view} />
-      {pinned.map((reference, index) => renderWorkspace(reference, 18, index, undefined, true))}
+      {pinned.map((reference, index) => renderWorkspace(reference, 18, index, undefined, true, true))}
     </View>
   ) : null;
 
@@ -1791,6 +1805,7 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
                   <RelationshipsList
                     sidebar={sidebar}
                     hostLabel={multiHost && look.showHostTags ? hostLabel : undefined}
+                    onRows={setRelationRows}
                   />
                 ) : byStatus ? <>
                   {pinnedSection}
