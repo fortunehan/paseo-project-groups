@@ -117,6 +117,7 @@ import {
   RelationshipWorkspace,
   RelationshipsList,
   createRelationshipHoverStore,
+  workspaceAnchorKey,
   type RelationshipActions,
 } from "./relationships";
 import { useStore, type Store } from "./store";
@@ -386,15 +387,19 @@ function ModeButton({ label, selected, theme, onPress }: {
 function ToolbarRow({
   view,
   allFolded,
+  canJump,
   onCreateGroup,
   onFoldAll,
+  onJump,
   mode,
   setMode,
 }: {
   view: PluginSidebarViewProps;
   allFolded: boolean;
+  canJump: boolean;
   onCreateGroup: () => void;
   onFoldAll: () => void;
+  onJump: () => void;
   mode: ViewMode;
   setMode: (mode: ViewMode) => void;
 }) {
@@ -454,6 +459,7 @@ function ToolbarRow({
             onPress={onFoldAll}
           />
         )}
+        <ActionButton {...button} icon="LocateFixed" label={t("sidebar.jumpToCurrent")} disabled={!canJump} onPress={onJump} />
         <DisplayMenuButton view={view} />
       </View>
     </View>
@@ -1051,20 +1057,24 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     },
     [byStatus, layout, pinnedKeys, sections, topProjectOf, ungroupedKeyOf, workspaceProjects],
   );
+  /** A project that is still loading has no row yet for a line to end at, or a jump to find. */
+  const awaitsProject = useCallback(
+    (workspace: string, project: string) =>
+      project !== NO_PROJECT_KEY && !byKey.has(project) && !pinnedKeys.has(workspace),
+    [byKey, pinnedKeys],
+  );
   const { families: railFamilies, foldedAgents, foldedFamilies } = useMemo(
     () =>
       foldFamilies(byRelation || !look.showRelations ? [] : families, (agentKey) => {
         const workspace = relationships.workspaces.get(agentKey);
         const project = workspace && workspaceProjects.get(workspace);
-        if (!project) return undefined;
-        // A project that is still loading has no row yet for a line to end at.
-        if (project !== NO_PROJECT_KEY && !byKey.has(project) && !pinnedKeys.has(workspace)) return undefined;
+        if (!project || awaitsProject(workspace, project)) return undefined;
         const folded = foldsAround(workspace).find((key) => collapsed.has(key));
         if (folded) return folded;
         return hiddenByPreview(workspace) ? `more:${project}` : agentKey;
       }),
     [
-      byKey, byRelation, collapsed, families, foldsAround, hiddenByPreview, look.showRelations, pinnedKeys, relationships.workspaces,
+      awaitsProject, byRelation, collapsed, families, foldsAround, hiddenByPreview, look.showRelations, relationships.workspaces,
       workspaceProjects,
     ],
   );
@@ -1156,28 +1166,35 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
     toast.error(t("relation.openFailed"));
   }, [openSubagent, relationships, visibleWorkspaces, view.navigation, toast, t]);
 
-  /** Explicit keyboard jump unfolds collapsed sections and minimally scrolls only when off-screen. */
-  const jumpToAgent = useCallback((agent: AgentRef) => {
-    const workspace = relationships.workspaces.get(agent.key);
-    const folds = byRelation || !workspace ? [] : foldsAround(workspace);
-    if (workspace && relationships.tabParents.has(agent.key)) folds.push(`w:${workspace}`);
+  /** Unfolds what hides a workspace's row, then scrolls to the row at `anchor` if it is off-screen. */
+  const revealRow = useCallback((workspace: string | undefined, anchor: string, focus: boolean, tabFolds: string[] = []) => {
+    const folds = [...(byRelation || !workspace ? [] : foldsAround(workspace)), ...tabFolds];
     const hidden = workspace && hiddenByPreview(workspace);
     if (hidden) showMore(hidden, true);
     const wasCollapsed = folds.some((foldKey) => collapsed.has(foldKey));
     if (wasCollapsed) reveal(folds);
-    revealAgent(agent.key, { focus: true, wasCollapsed: wasCollapsed || !!hidden });
+    revealAgent(anchor, { focus, wasCollapsed: wasCollapsed || !!hidden });
+  }, [byRelation, collapsed, foldsAround, hiddenByPreview, reveal, revealAgent, showMore]);
+
+  /** Explicit keyboard jump unfolds collapsed sections and minimally scrolls only when off-screen. */
+  const jumpToAgent = useCallback((agent: AgentRef) => {
+    const workspace = relationships.workspaces.get(agent.key);
+    revealRow(workspace, agent.key, true, workspace && relationships.tabParents.has(agent.key) ? [`w:${workspace}`] : []);
     openAgent(agent);
-  }, [
-    byRelation,
-    openAgent,
-    collapsed,
-    foldsAround,
-    hiddenByPreview,
-    showMore,
-    relationships,
-    reveal,
-    revealAgent,
-  ]);
+  }, [openAgent, relationships, revealRow]);
+
+  /** The row of the open workspace, or in By relation of its agent. Null while no row shows it. */
+  const jumpTarget = useMemo(() => {
+    const workspace = view.active.workspace?.key;
+    const project = workspace && workspaceProjects.get(workspace);
+    if (!workspace || !project || awaitsProject(workspace, project)) return null;
+    if (!byRelation) return { workspace, anchor: workspaceAnchorKey(workspace) };
+    const agent = activeAgentKey ?? relationships.byWorkspace.get(workspace)?.[0]?.key;
+    return agent ? { workspace, anchor: agent } : null;
+  }, [activeAgentKey, awaitsProject, byRelation, relationships.byWorkspace, view.active.workspace, workspaceProjects]);
+  const jumpToCurrent = useCallback(() => {
+    if (jumpTarget) revealRow(jumpTarget.workspace, jumpTarget.anchor, false);
+  }, [jumpTarget, revealRow]);
 
   useEffect(() => bindSidebarKeys(viewportRef.current, (key, direction) => {
     const localParent = relationships.tabParents.get(key);
@@ -1733,6 +1750,8 @@ function GroupsList({ view, hosts }: { view: PluginSidebarViewProps; hosts: Retu
             view={view}
             allFolded={allFolded}
             onFoldAll={foldAll}
+            canJump={jumpTarget !== null}
+            onJump={jumpToCurrent}
             mode={mode}
             setMode={switchMode}
             onCreateGroup={() => { switchMode("project"); createGroup(); }}

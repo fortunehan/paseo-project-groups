@@ -10,7 +10,7 @@ import {
 } from "@getpaseo/plugin/client";
 import { Icon, TextInput } from "@getpaseo/plugin/client/ui";
 import { createContext, memo, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Platform, Pressable, Text, View } from "react-native";
 import { ink, isDark, openFill, relatedFill, sidebarGround } from "./colors";
 import { useDrag, useDragHandle, useDragSlot, useOptionalDragHandle, useOptionalDragSlot } from "./drag";
 import { DecorIcon, useDecorations } from "./decor";
@@ -158,6 +158,7 @@ export function ActionButton({
   touch = false,
   padding,
   buttonRef,
+  disabled = false,
   onPress,
   onHoverIn,
 }: {
@@ -166,6 +167,7 @@ export function ActionButton({
   color: string;
   size: number;
   theme: Theme;
+  disabled?: boolean;
   /** A layout without hover, where buttons are always shown and pressed with a finger. */
   touch?: boolean;
   /** Room around the icon, for a button that is not in a row. */
@@ -182,6 +184,8 @@ export function ActionButton({
       ref={buttonRef}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={{ disabled }}
+      disabled={disabled}
       hitSlop={4}
       onPress={onPress}
       onHoverIn={() => {
@@ -195,10 +199,11 @@ export function ActionButton({
         paddingHorizontal: padding ?? x,
         paddingVertical: padding ?? y,
         borderRadius: 5,
-        backgroundColor: hovered || pressed ? openFill(theme) : undefined,
+        opacity: disabled ? 0.4 : undefined,
+        backgroundColor: !disabled && (hovered || pressed) ? openFill(theme) : undefined,
       })}
     >
-      <Icon name={icon} size={size} color={hovered ? theme.colors.foreground : color} />
+      <Icon name={icon} size={size} color={hovered && !disabled ? theme.colors.foreground : color} />
     </Pressable>
   );
 }
@@ -1069,6 +1074,7 @@ export function WorkspaceRow({
   tabs,
   showProject = false,
   drag,
+  anchor,
 }: {
   reference: WorkspaceRef;
   indent: number;
@@ -1089,6 +1095,8 @@ export function WorkspaceRow({
   showProject?: boolean;
   /** Set where the row can be dragged within its project. Pinned rows have none. */
   drag?: WorkspaceDrag;
+  /** Registers the row for a jump to it. */
+  anchor?: (node: View | null) => void;
 }) {
   const openDefault = relation?.open ?? (() => view.navigation.openWorkspace(reference));
   const actions = useLatest<WorkspaceRowActions>({
@@ -1113,6 +1121,7 @@ export function WorkspaceRow({
       archivable={onArchive !== undefined}
       showProject={showProject}
       drag={drag}
+      anchor={anchor}
       actions={actions}
     />
   );
@@ -1136,6 +1145,7 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
   archivable,
   showProject,
   drag,
+  anchor,
   actions,
 }: {
   reference: WorkspaceRef;
@@ -1151,6 +1161,7 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
   archivable: boolean;
   showProject: boolean;
   drag: WorkspaceDrag | undefined;
+  anchor: ((node: View | null) => void) | undefined;
   actions: Latest<WorkspaceRowActions>;
 }) {
   const look = useLook();
@@ -1197,7 +1208,14 @@ const WorkspaceRowContent = memo(function WorkspaceRowContent({
     </View>
   );
   return (
-    <View {...handle?.pressCapture} {...hover.focusProps} {...rowMenuProps(() => actions.current.menu())}>
+    <View
+      ref={anchor}
+      // Android drops a View with no visible style, and with it the node a jump measures.
+      collapsable={anchor && Platform.OS === "android" ? false : undefined}
+      {...handle?.pressCapture}
+      {...hover.focusProps}
+      {...rowMenuProps(() => actions.current.menu())}
+    >
       <Pressable
         {...sidebarNavProps({ pgNav: "", ...(agentKey ? { pgAgent: agentKey } : {}) })}
         accessibilityRole="button"

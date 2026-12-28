@@ -229,6 +229,9 @@ function ChildBadge({
 
 export const ClippedRows = createContext(false);
 
+/** The key a workspace row registers under, so a jump can measure it. Agent keys are `host:id`. */
+export const workspaceAnchorKey = (workspace: string) => `workspace:${workspace}`;
+
 /** The row where connection lines to `agentKeys` end: a workspace's own, or a folded one that hides them. */
 function RelationAnchor({
   agentKeys,
@@ -961,12 +964,14 @@ function RelatedWorkspaceRow({
   onOpen,
   showProject = false,
   drag,
+  anchor,
 }: {
   reference: WorkspaceRef;
   indent: number;
   rowIndex?: number;
   tabs?: WorkspaceTabs;
   drag?: WorkspaceDrag;
+  anchor?: (node: View | null) => void;
   related: readonly AgentRef[];
   singleRoot: boolean;
   activeRootKey: string | undefined;
@@ -1027,6 +1032,7 @@ function RelatedWorkspaceRow({
         showProject={showProject}
         tabs={tabs}
         drag={drag}
+        anchor={anchor}
         relation={{
           key: primary.key,
           highlighted,
@@ -1101,7 +1107,10 @@ export function RelationshipWorkspace({
     model.tabChildren.has(agent.key) ||
     (look.showRelations && (model.parents.has(agent.key) || model.children.has(agent.key))),
   );
-  const shared = { reference, indent, tabs, onMenu, onArchive, onOpen, showProject, drag };
+  const clipped = useContext(ClippedRows);
+  const { register } = sidebar;
+  const anchor = useCallback((node: View | null) => register(workspaceAnchorKey(reference.key), node), [register, reference.key]);
+  const shared = { reference, indent, tabs, onMenu, onArchive, onOpen, showProject, drag, anchor: clipped ? undefined : anchor };
   // The drop slot spans the row and its open tabs, which move with it.
   const slotRef = useOptionalDragSlot(
     `w:${reference.key}`,
